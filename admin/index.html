@@ -420,28 +420,51 @@
     loadLeaving();
     loadDups();
     loadReport();
+    prefetchReports();
     applyFolds();
   }
 
   // ---------- Reports (user, 2026-11-23): any day, week, month or year, as CSV or a printable page ----------
-  var repPeriod = 'day', repDate = '', repData = null;
+  var repPeriod = 'day', repDate = '', repData = null, repCache = {};
   var PERIOD_NAMES = { day: 'Day', week: 'Week', month: 'Month', year: 'Year' };
   function istToday(offsetDays) { return new Date(Date.now() + 5.5 * 3600000 - (offsetDays || 0) * 86400000).toISOString().slice(0, 10); }
   function loadReport() {
     if (!repDate) repDate = istToday(1);
     var box = $('reports');
     if (!box) return;
-    api('/admin/api/report?period=' + repPeriod + '&date=' + repDate).then(function (r) { repData = r; renderReport(); }).catch(function (e) {
-      box.innerHTML = '<h2>Reports</h2><p class="err">' + esc(e.message) + '</p>';
+    // Each period + date is kept once loaded; while one loads, "Loading…" shows instead of the last
+    // period's numbers, and an answer for a period no longer chosen is only kept (2026-11-30).
+    var key = repPeriod + '|' + repDate;
+    if (repCache[key]) { repData = repCache[key]; return renderReport(); }
+    repData = null;
+    renderReport();
+    api('/admin/api/report?period=' + repPeriod + '&date=' + repDate).then(function (r) {
+      repCache[key] = r;
+      if (key === repPeriod + '|' + repDate) { repData = r; renderReport(); }
+    }).catch(function (e) {
+      if (key === repPeriod + '|' + repDate) renderReport(e.message);
+    });
+  }
+  /** The other periods for the same date, in the background, so switching is instant. */
+  function prefetchReports() {
+    Object.keys(PERIOD_NAMES).forEach(function (k) {
+      var key = k + '|' + repDate;
+      if (repCache[key] || k === repPeriod) return;
+      api('/admin/api/report?period=' + k + '&date=' + repDate).then(function (r) { repCache[key] = r; }).catch(function () {});
     });
   }
   function changeText(c) { return c == null ? '' : (c > 0 ? '+' : '') + c + '%'; }
-  function renderReport() {
+  function renderReport(error) {
     var box = $('reports'), r = repData;
-    if (!box || !r) return;
+    if (!box) return;
     var seg = Object.keys(PERIOD_NAMES).map(function (k) { return '<button class="btn' + (repPeriod === k ? ' primary' : '') + '" data-rep="period" data-v="' + k + '">' + PERIOD_NAMES[k] + '</button>'; }).join('');
     var h = '<h2>Reports</h2><div class="row"><span class="seg">' + seg + '</span><input id="repDate" type="date" value="' + esc(repDate) + '" />' +
       '<button class="btn" data-rep="csv">Download CSV</button><button class="btn" data-rep="print">Printable report</button></div>';
+    if (!r) {
+      box.innerHTML = h + (error ? '<p class="err">' + esc(error) + '</p>' : '<p class="muted">Loading…</p>');
+      $('repDate').onchange = function () { repDate = this.value || istToday(1); loadReport(); prefetchReports(); };
+      return;
+    }
     h += '<p class="muted">' + esc(r.label) + ' · compared with ' + esc(r.previousLabel) + '. Summaries come to your phone at 09:00 every day (weekly on Mondays, monthly on the 1st, yearly on 1 January).</p>';
     h += '<table class="rep"><tr><th>Metric</th><th>' + esc(r.label) + '</th><th>Before</th><th></th></tr>' + r.metrics.map(function (m) {
       var cls = m.change == null ? '' : m.change > 0 ? 'ok' : m.change < 0 ? 'err' : '';
@@ -449,7 +472,7 @@
     }).join('') + '</table>';
     if (r.topCities.length) h += '<p class="muted">Most new spots: ' + r.topCities.map(function (c) { return esc(c.city) + ' ' + n(c.n); }).join(' · ') + '</p>';
     box.innerHTML = h;
-    $('repDate').onchange = function () { repDate = this.value || istToday(1); loadReport(); };
+    $('repDate').onchange = function () { repDate = this.value || istToday(1); loadReport(); prefetchReports(); };
   }
   document.addEventListener('click', function (e) {
     var b = e.target.closest && e.target.closest('[data-rep]');
