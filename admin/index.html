@@ -337,7 +337,7 @@
       h += item('<span class="tag" style="color:var(--bad)">Report · ' + esc(r.reasonLabel) + '</span><b>' + what + '</b>' +
         (r.note ? '<span class="muted">“' + esc(r.note) + '”</span>' : '') +
         '<span class="muted">by @' + esc(r.reporter_username) + ' · ' + ago(r.created_at) + (r.against > 1 ? ' · ' + r.against + ' open reports about @' + esc(r.target_username) : '') + '</span>',
-        btn('cr-dismiss', r.id, r.target_username, 'Dismiss') + (r.target_type !== 'user' ? btn('cr-hide', r.id, r.target_username, 'Hide') : '') + btn('cr-suspend', r.id, r.target_username, 'Suspend', 'danger'));
+        btn('cr-dismiss', r.id, r.target_username, 'Dismiss') + (r.target_type !== 'user' ? btn('cr-hide', r.id, r.target_username, 'Hide') : btn('cr-unphoto', r.id, r.target_username, 'Remove photo')) + btn('cr-suspend', r.id, r.target_username, 'Suspend', 'danger'));
     });
     notesFor = {};
     var KIND = { closed: 'closed for good', temp: 'closed for now', hours: 'hours wrong', open: 'open again', renamed: 'new name', delivery: 'delivery only' };
@@ -763,6 +763,7 @@
     'cr-dismiss': ['Dismiss this report about @%? Nothing changes.', 'Dismiss', false, function (id) { return api('/admin/api/content-reports/' + encodeURIComponent(id), { action: 'dismiss' }); }],
     'cm-hide': ['Hide this review by @% for everyone? It’s kept 180 days, as the IT Rules ask.', 'Hide', true, function (id, why) { return api('/admin/api/comments/' + encodeURIComponent(id), { hide: true, reason: why }).then(function (r) { loadComments(); return r; }); }, true],
     'cm-show': ['Show this review by @% again?', 'Show', false, function (id) { return api('/admin/api/comments/' + encodeURIComponent(id), { hide: false }).then(function (r) { loadComments(); return r; }); }],
+    'cr-unphoto': ['Remove @%’s profile photo? Their picture goes back to initials; the account stays.', 'Remove photo', false, function (id) { return api('/admin/api/content-reports/' + encodeURIComponent(id), { action: 'hide' }); }],
     'cr-hide': ['Hide this item by @% from public views? The owner still has it.', 'Hide', false, function (id) { return api('/admin/api/content-reports/' + encodeURIComponent(id), { action: 'hide' }); }],
     'cr-suspend': ['Suspend @%? They’re logged out, can’t log in, and disappear from public views.', 'Suspend', true, function (id) { return api('/admin/api/content-reports/' + encodeURIComponent(id), { action: 'suspend' }); }],
     'place-closed': ['Mark % as closed for good? Everyone who saved it gets a phone alert and sees a grey pin.', 'Closed for good', true, function (id) { return api('/admin/api/place-reports', { ids: id.split(','), action: 'closed' }); }],
