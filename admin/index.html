@@ -330,7 +330,10 @@
         btn('name-no', x.id, x.name, 'Reject') + btn('name-yes', x.id, x.name, 'Approve', 'primary'));
     });
     creports.forEach(function (r) {
-      var what = r.target_type === 'user' ? 'Profile @' + esc(r.target_username) : (r.target_type === 'spot' ? 'Spot' : 'List') + ' “' + esc(r.title || '?') + '” by @' + esc(r.target_username);
+      var kindName = { spot: 'Spot', list: 'List', comment: 'Review', photo: 'Photo' }[r.target_type] || 'Item';
+      var what = r.target_type === 'user' ? 'Profile @' + esc(r.target_username)
+        : r.target_type === 'photo' ? 'Photo by @' + esc(r.target_username) + ' · <a href="' + esc(API + '/photos/' + r.target_id + '.jpg') + '" target="_blank" rel="noopener">see the photo</a>'
+        : kindName + ' “' + esc(r.title || '?') + '” by @' + esc(r.target_username);
       h += item('<span class="tag" style="color:var(--bad)">Report · ' + esc(r.reasonLabel) + '</span><b>' + what + '</b>' +
         (r.note ? '<span class="muted">“' + esc(r.note) + '”</span>' : '') +
         '<span class="muted">by @' + esc(r.reporter_username) + ' · ' + ago(r.created_at) + (r.against > 1 ? ' · ' + r.against + ' open reports about @' + esc(r.target_username) : '') + '</span>',
