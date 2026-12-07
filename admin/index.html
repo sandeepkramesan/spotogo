@@ -689,9 +689,9 @@
       : 'New accounts get in until today’s limit (India time); then they join the waitlist. Each morning the waitlist gets the new day’s room first. Codes always work and don’t count.') + '</p>';
     h += '<div class="row"><span class="muted">Daily limit</span><input id="accLimit" type="number" min="0" value="' + esc(a.limit) + '" /><button class="btn" data-acc="limit">Save</button>' +
       '<span class="muted">Today: ' + n(a.today) + ' new without a code, ' + n(a.todayWithCode) + ' with a code</span></div>';
-    // Email codes a day (Resend's free plan: 100 emails a day in all). At the limit the app points to Google or Zoho.
+    // Email codes a day (Resend's free plan: 100 emails a day in all). At the limit the app points to Google.
     var emailFull = a.emailsToday >= a.emailLimit;
-    h += '<h3>Email codes</h3><p class="muted">Every invite still needs a code; this only limits sign-in by emailed code. At the limit, the app asks people to continue with Google or Zoho. Resend’s free plan sends 100 emails a day in all.</p>' +
+    h += '<h3>Email codes</h3><p class="muted">Every invite still needs a code; this only limits sign-in by emailed code. At the limit, the app asks people to continue with Google. Resend’s free plan sends 100 emails a day in all.</p>' +
       '<div class="row"><span class="muted">Emails a day</span><input id="accEmail" type="number" min="0" value="' + esc(a.emailLimit) + '" /><button class="btn" data-acc="email">Save</button>' +
       '<span class="' + (emailFull ? 'err' : 'muted') + '">Today: ' + n(a.emailsToday) + ' of ' + n(a.emailLimit) + ' sent' + (emailFull ? ' · email codes paused' : '') + '</span></div></div>';
 
