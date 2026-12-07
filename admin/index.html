@@ -408,6 +408,7 @@
 
     h += '<div class="card" id="scores"><h2>SpotoGo Score</h2><p class="muted">Loading…</p></div>';
     h += '<div class="card" id="dups"><h2>Duplicate places</h2><p class="muted">Loading…</p></div>';
+    h += '<div class="card" id="missed"><h2>Restaurants to bring in</h2><p class="muted">Loading…</p></div>';
     h += '<div class="card"><h2>Find someone</h2><input id="q" placeholder="Username, name or email" autocomplete="off" /><div id="people"></div></div>';
     // Reviews (2026-11-26): stars + words people wrote, reported ones first; Hide is one tap (takedown orders: 3 hours).
     h += '<div class="card"><h2>Reviews</h2><input id="cq" placeholder="Words, place or @username" autocomplete="off" />' +
@@ -422,6 +423,7 @@
     loadScores(scoreCity);
     loadLeaving();
     loadDups();
+    loadMissed();
     loadReport();
     prefetchReports();
     applyFolds();
@@ -530,6 +532,68 @@
       box.innerHTML = h;
     }).catch(function (e) { if ($('dups')) $('dups').innerHTML = '<h2>Duplicate places</h2><p class="err">' + esc(e.message) + '</p>'; });
   }
+
+  // Restaurants SpotoGo couldn't pin exactly (2026-12-07): people saved them, but the maps only had the
+  // area or nothing. The outreach list: contact them about claiming their page (backend/src/missed-places.ts).
+  var missedShow = 'todo', missedCity = '', missedRows = [];
+  var WHY = { area: 'only the area found', pick: 'several outlets', not_found: 'not found', moved: 'wrong place found', by_hand: 'pinned by hand', list_missed: 'left out of a list' };
+  function loadMissed() {
+    var box = $('missed');
+    if (!box) return;
+    api('/admin/api/missed-places?status=' + missedShow + (missedCity ? '&city=' + encodeURIComponent(missedCity) : '')).then(function (d) {
+      missedRows = d.places;
+      var c = d.counts;
+      var h = '<h2>Restaurants to bring in</h2><p class="muted">Places people saved that SpotoGo couldn’t pin exactly (the maps had only the area, several outlets, or nothing). Contact them about claiming their free page. Most-saved first.</p>';
+      h += '<div class="row" style="margin:8px 0;flex-wrap:wrap;gap:6px">' + [['todo', 'To do'], ['contacted', 'Contacted'], ['listed', 'On SpotoGo'], ['dropped', 'Not interested'], ['all', 'All']].map(function (t) {
+        var count = t[0] === 'all' ? c.todo + c.contacted + c.listed + c.dropped : c[t[0]];
+        return '<button class="btn' + (missedShow === t[0] ? ' primary' : '') + '" data-mshow="' + t[0] + '">' + t[1] + ' ' + n(count) + '</button>';
+      }).join('') + '</div>';
+      h += '<div class="row" style="gap:8px;margin-bottom:8px"><select id="mcity"><option value="">All cities</option>' + d.cities.map(function (x) {
+        return '<option value="' + esc(x.city) + '"' + (x.city === missedCity ? ' selected' : '') + '>' + esc(x.city) + ' (' + n(x.count) + ')</option>';
+      }).join('') + '</select>' + (d.places.length ? '<button class="btn" id="mcsv">Download CSV</button>' : '') + '</div>';
+      if (!d.places.length) { box.innerHTML = h + '<p class="muted">Nothing here.</p>'; return; }
+      h += d.places.map(function (p) {
+        var maps = 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(p.name + ' ' + (p.address || '')) ;
+        var reels = p.reels.map(function (r, i) { return '<a href="' + esc(r.url) + '" target="_blank" rel="noopener">' + (r.handle ? '@' + esc(r.handle) : 'reel ' + (i + 1)) + '</a>'; }).join(', ');
+        var btns = p.onSpotogo ? '<span class="ok">On SpotoGo</span>' :
+          (p.status !== 'contacted' ? '<button class="btn primary" data-mmark="contacted" data-key="' + esc(p.key) + '">Contacted</button>' : '') +
+          (p.status !== 'listed' ? '<button class="btn" data-mmark="listed" data-key="' + esc(p.key) + '">Listed</button>' : '') +
+          (p.status !== 'dropped' ? '<button class="btn" data-mmark="dropped" data-key="' + esc(p.key) + '">Not interested</button>' : '') +
+          (p.status !== 'todo' ? '<button class="btn" data-mmark="todo" data-key="' + esc(p.key) + '">Back to To do</button>' : '');
+        return '<div class="item"><div class="grow"><b>' + esc(p.name) + '</b> <span class="muted">· ' + n(p.people) + (p.people === 1 ? ' person saved it' : ' people saved it') + '</span>' +
+          '<div class="muted">' + esc(p.address || '') + '</div>' +
+          '<div class="muted">' + p.why.map(function (w) { return WHY[w] || w; }).join(' · ') + ' · last ' + ago(p.lastAt) + ' · <a href="' + maps + '" target="_blank" rel="noopener">Search on Google Maps</a>' + (reels ? ' · From ' + reels : '') + '</div>' +
+          (p.note ? '<div class="muted">Note: ' + esc(p.note) + '</div>' : '') + '</div>' + btns + '</div>';
+      }).join('');
+      if (d.total > d.places.length) h += '<p class="muted">Showing the first ' + n(d.places.length) + ' of ' + n(d.total) + '.</p>';
+      box.innerHTML = h;
+    }).catch(function (e) { box.innerHTML = '<h2>Restaurants to bring in</h2><p class="err">' + esc(e.message) + '</p>'; });
+  }
+  document.addEventListener('change', function (e) {
+    if (e.target && e.target.id === 'mcity') { missedCity = e.target.value; loadMissed(); }
+  });
+  document.addEventListener('click', function (e) {
+    var t = e.target.closest && e.target.closest('[data-mshow],[data-mmark],#mcsv');
+    if (!t) return;
+    if (t.id === 'mcsv') {
+      var cell = function (v) { return '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"'; };
+      var csv = ['Name,Address,City,People saved,Why,Last saved,Status,Note,Reels,Lat,Lng'].concat(missedRows.map(function (p) {
+        return [p.name, p.address, p.city, p.people, p.why.map(function (w) { return WHY[w] || w; }).join('; '), new Date(p.lastAt).toISOString().slice(0, 10), p.status, p.note, p.reels.map(function (r) { return r.url; }).join(' '), p.lat, p.lng].map(cell).join(',');
+      })).join('\n');
+      var a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }));
+      a.download = 'spotogo-restaurants-to-bring-in.csv';
+      a.click();
+      return;
+    }
+    if (t.hasAttribute('data-mshow')) { missedShow = t.getAttribute('data-mshow'); loadMissed(); return; }
+    var status = t.getAttribute('data-mmark');
+    var note = status === 'contacted' || status === 'dropped' ? prompt('A note (optional): who you spoke to, how, what they said') : null;
+    if (note === null && (status === 'contacted' || status === 'dropped') && !confirm('Mark it without a note?')) return;
+    t.disabled = true;
+    api('/admin/api/missed-places/' + encodeURIComponent(t.getAttribute('data-key')), { status: status, note: note || undefined })
+      .then(loadMissed).catch(function (err) { alert(err.message); t.disabled = false; });
+  });
 
   function loadLeaving() {
     api('/admin/api/leaving').then(function (d) {
