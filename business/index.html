@@ -137,6 +137,17 @@
     if (CH[(36 - (sum % 36)) % 36] !== g[14]) return 'That GST number has a typo: its last character doesn’t match.';
     return null;
   }
+  // Udyam registration (2026-12-08): small restaurants without GST. UDYAM-MH-26-0123456; no check character.
+  function cleanUdyam(raw) {
+    var flat = raw.toUpperCase().replace(/[^0-9A-Z]/g, '');
+    var m = /^(?:UDYAM)?([A-Z]{2})([0-9]{2})([0-9]{7})$/.exec(flat);
+    return m ? 'UDYAM-' + m[1] + '-' + m[2] + '-' + m[3] : flat;
+  }
+  function udyamProblem(u) {
+    if (!u) return 'Add your Udyam registration number.';
+    if (!/^UDYAM-[A-Z]{2}-[0-9]{2}-[0-9]{7}$/.test(u)) return 'A Udyam number looks like UDYAM-MH-26-0123456. Check your Udyam certificate.';
+    return null;
+  }
 
   // ---------- Sign in ----------
   function showLogin(msg) {
@@ -203,7 +214,7 @@
       mine = r;
       var h = '<div class="cols"><div class="stack">';
       h += '<div class="card"><h2>Your restaurants</h2>';
-      if (!r.restaurants.length) h += '<p class="muted">None yet. Find your restaurant and claim it: we check the GST number and approve it, usually within a day.</p>';
+      if (!r.restaurants.length) h += '<p class="muted">None yet. Find your restaurant and claim it: we check its GST or Udyam number and approve it, usually within a day.</p>';
       r.restaurants.forEach(function (x) {
         h += '<div class="item"><div class="main"><b>' + esc(x.name) + ' <span class="pill" style="display:inline-block">OFFICIAL</span></b><span class="muted">' + esc(x.address) + '</span></div>' +
           '<a class="btn primary" href="#r=' + encodeURIComponent(x.id) + '">Manage</a></div>';
@@ -306,16 +317,22 @@
 
   function claimForm(place, page) {
     var role = 'Owner';
+    var idKind = 'gst';
+    var HINT = {
+      gst: 'We check the GST number on the GST portal: the trade name and address should match this restaurant. No GST? Use your Udyam number.',
+      udyam: 'We check the Udyam number on the Udyam portal: the enterprise name and address should match this restaurant.',
+    };
     app.innerHTML = '<a class="back" href="#">← Your restaurants</a><div class="cols"><div class="card"><h2>Claim ' + esc(place.name) + '</h2><p class="muted">' + esc(place.address) + '</p>' +
       '<div id="demand"></div>' +
       '<h3>Your role</h3><div class="seg" id="roles">' + ['Owner', 'Manager', 'Staff'].map(function (x) { return '<button data-role="' + x + '"' + (x === role ? ' class="on"' : '') + '>' + x + '</button>'; }).join('') + '</div>' +
       '<div class="form" style="margin-top:12px">' +
       '<label>Phone we can reach you on<input id="cPhone" type="tel" placeholder="+91 98xxx xxxxx" /></label>' +
-      '<label>GST number (GSTIN)<input id="cGst" maxlength="18" placeholder="27AAPFU0939F1ZV" style="text-transform:uppercase;font-family:monospace;letter-spacing:1px" /></label>' +
+      '<div class="wide">Business registration<div class="seg" id="idKind" style="margin-top:6px"><button data-kind="gst" class="on">GST number</button><button data-kind="udyam">Udyam number</button></div></div>' +
+      '<label><span id="cIdLabel">GST number (GSTIN)</span><input id="cGst" maxlength="24" placeholder="27AAPFU0939F1ZV" style="text-transform:uppercase;font-family:monospace;letter-spacing:1px" /></label>' +
       '<label class="wide">Anything that helps us check (optional)<textarea id="cNote" rows="3" maxlength="300" placeholder="e.g. We opened in 2019. Our Instagram is @konkankatta."></textarea></label></div>' +
       '<div id="gstErr" class="err"></div>' +
       '<p><button id="sendClaim" class="btn primary">Send claim</button></p>' +
-      '<p class="muted">We check the GST number on the GST portal: the trade name and address should match this restaurant.</p></div>' +
+      '<p class="muted" id="cIdHint">' + HINT.gst + '</p></div>' +
       '<div class="card"><h2>After we approve it</h2><p>You get an official page with your exact pin, hours and links; a <b>Today’s specials</b> box that reaches everyone who saved you; totals of how many saved you and went (never who); and a QR sticker for your counter.</p></div></div>';
     Array.prototype.forEach.call(document.querySelectorAll('[data-role]'), function (b) {
       b.onclick = function () { role = b.getAttribute('data-role'); Array.prototype.forEach.call(document.querySelectorAll('[data-role]'), function (x) { x.className = x === b ? 'on' : ''; }); };
@@ -332,19 +349,36 @@
       if (a.official) { $('sendClaim').disabled = true; $('gstErr').textContent = 'This restaurant is already claimed. Write to support@spotogo.in if it’s yours.'; return; }
       showDemand(a.count);
     }).catch(function () {});
+    // The number given, cleaned, and what's wrong with it.
+    var readId = function () {
+      var raw = $('cGst').value;
+      var v = idKind === 'gst' ? raw.toUpperCase().replace(/[^0-9A-Z]/g, '') : cleanUdyam(raw);
+      return { v: v, full: v.replace(/[^0-9A-Z]/g, '').length >= (idKind === 'gst' ? 15 : 16), problem: idKind === 'gst' ? gstinProblem(v) : udyamProblem(v) };
+    };
+    Array.prototype.forEach.call(document.querySelectorAll('[data-kind]'), function (b) {
+      b.onclick = function () {
+        idKind = b.getAttribute('data-kind');
+        Array.prototype.forEach.call(document.querySelectorAll('[data-kind]'), function (x) { x.className = x === b ? 'on' : ''; });
+        $('cIdLabel').textContent = idKind === 'gst' ? 'GST number (GSTIN)' : 'Udyam registration number';
+        $('cGst').placeholder = idKind === 'gst' ? '27AAPFU0939F1ZV' : 'UDYAM-MH-26-0123456';
+        $('cGst').value = '';
+        $('cIdHint').textContent = HINT[idKind];
+        $('gstErr').textContent = '';
+      };
+    });
     $('cGst').oninput = function () {
-      var g = $('cGst').value.toUpperCase().replace(/[^0-9A-Z]/g, '');
-      $('gstErr').textContent = g.length >= 15 ? (gstinProblem(g) || '') : '';
+      var r = readId();
+      $('gstErr').textContent = r.full ? (r.problem || '') : '';
     };
     $('sendClaim').onclick = function () {
-      var g = $('cGst').value.toUpperCase().replace(/[^0-9A-Z]/g, '');
-      var problem = gstinProblem(g);
+      var r = readId();
+      var problem = r.problem;
       if (!$('cPhone').value.trim()) problem = 'Add a phone number we can reach you on.';
       if (problem) { $('gstErr').textContent = problem; return; }
       $('sendClaim').disabled = true;
-      api('/me/restaurant-claims', { body: { name: place.name, address: place.address, lat: place.lat, lng: place.lng, role: role, contact: $('cPhone').value.trim(), gstin: g, note: $('cNote').value.trim(), unlisted: place.unlisted === true } })
+      api('/me/restaurant-claims', { body: { name: place.name, address: place.address, lat: place.lat, lng: place.lng, role: role, contact: $('cPhone').value.trim(), gstin: idKind === 'gst' ? r.v : undefined, udyam: idKind === 'udyam' ? r.v : undefined, note: $('cNote').value.trim(), unlisted: place.unlisted === true } })
         .then(function () {
-          app.innerHTML = '<div class="card" style="max-width:600px;margin:6vh auto;text-align:center"><h2>Claim sent</h2><p>We’ll check ' + esc(place.name) + '’s GST number and email you when it’s approved, usually within a day.</p><a class="btn primary" href="#">Done</a></div>';
+          app.innerHTML = '<div class="card" style="max-width:600px;margin:6vh auto;text-align:center"><h2>Claim sent</h2><p>We’ll check ' + esc(place.name) + '’s ' + (idKind === 'gst' ? 'GST' : 'Udyam') + ' number and email you when it’s approved, usually within a day.</p><a class="btn primary" href="#">Done</a></div>';
           history.replaceState(null, '', location.pathname + (LOCAL ? '?api=' + LOCAL : ''));
         })
         .catch(function (e) { $('gstErr').textContent = e.message; $('sendClaim').disabled = false; });

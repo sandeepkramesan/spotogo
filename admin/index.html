@@ -360,7 +360,7 @@
     });
     d.todo.claims.forEach(function (c) {
       h += item('<span class="tag">Restaurant claim' + (c.unlisted ? ' · not on the map' : '') + '</span>' + (c.unlisted ? '<span class="warn">They added this place themselves: check the name, address and <a target="_blank" rel="noopener" href="https://www.google.com/maps/search/?api=1&query=' + c.lat + ',' + c.lng + '">pin</a>.</span>' : '') + '<b>' + esc(c.name) + '</b><span class="muted">' + esc(c.address) + '</span><span class="muted">' + esc(c.role || 'Role not given') + ' · ' + esc(c.contact) + ' · ' + esc(c.email) + '</span>' +
-        (c.gstin ? '<span class="muted">GSTIN <b style="display:inline">' + esc(c.gstin) + '</b> · <a href="https://services.gst.gov.in/services/searchtp" target="_blank" rel="noopener">check on the GST portal</a></span>' : '') +
+        (c.gstin ? '<span class="muted">GSTIN <b style="display:inline">' + esc(c.gstin) + '</b> · <a href="https://services.gst.gov.in/services/searchtp" target="_blank" rel="noopener">check on the GST portal</a></span>' : c.udyam ? '<span class="muted">Udyam <b style="display:inline">' + esc(c.udyam) + '</b> · <a href="https://udyamregistration.gov.in/Udyam_Verify.aspx" target="_blank" rel="noopener">check on the Udyam portal</a></span>' : '') +
         (c.note ? '<span class="muted">“' + esc(c.note) + '”</span>' : ''),
         btn('claim-no', c.id, c.name, 'Reject') + btn('claim-yes', c.id, c.name, 'Approve', 'primary'));
     });
