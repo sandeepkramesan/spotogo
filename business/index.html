@@ -203,6 +203,7 @@
     if (h.indexOf('r=') === 0) return manage(decodeURIComponent(h.slice(2)));
     if (h.indexOf('claim=') === 0) return claimFromPage(h.slice(6));
     if (h === 'find') return find();
+    if (h === 'email') return changeEmail();
     home();
   }
 
@@ -227,13 +228,52 @@
         '<p><b>Today’s specials</b> go to the phone of everyone who saved you.</p>' +
         '<p><b>Your page on Google</b> shows how many people saved you and what they order.</p>' +
         '<p><b>A QR sticker</b> for your counter and a story card for Instagram.</p>' +
-        '<p><b>A Monday email</b> with your week: new saves, visits, top dish and the reels that brought people.</p></div></div></div>';
+        '<p><b>A Monday email</b> with your week: new saves, visits, top dish and the reels that brought people.</p></div>' +
+        '<div class="card"><h2>Your account</h2><div class="item"><div class="main"><span class="muted">Signed in as</span><b>' + esc(me.email) + '</b></div>' +
+        '<a class="btn" href="#email">Change email</a></div></div></div></div>';
       app.innerHTML = h;
     }).catch(fail);
   }
   function fail(e) {
     if (e && e.status === 401) { session = null; try { localStorage.removeItem(KEY); } catch (x) {} return showLogin(); }
     app.innerHTML = '<div class="card"><p class="err">' + esc(e && e.message) + '</p><a class="btn" href="#">Back</a></div>';
+  }
+
+  // ---------- Change email (2026-12-08): a code to the new address; nothing changes until it's typed in ----------
+  function changeEmail() {
+    app.innerHTML = '<a class="back" href="#">← Your restaurants</a><div class="card login" style="max-width:520px">' +
+      '<h2>Change email</h2><p class="muted">Your email now: <b>' + esc(me.email) + '</b></p>' +
+      '<label>New email<input id="newEmail" type="email" autocomplete="email" placeholder="you@yourrestaurant.com" /></label>' +
+      '<button id="ceSend" class="btn primary">Send code</button>' +
+      '<p id="ceSent" class="muted" hidden></p>' +
+      '<label id="ceCodeLabel" hidden>6-digit code from the new email<input id="ceCode" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="123456" /></label>' +
+      '<button id="ceVerify" class="btn primary" hidden>Change my email</button>' +
+      '<div id="ceErr" class="err"></div>' +
+      '<p class="muted">We send a 6-digit code to the new email. Your account moves there once you type it in: same restaurants, claims and specials. We tell the old email too.</p></div>';
+    var sentTo = '';
+    $('ceSend').onclick = function () {
+      var email = $('newEmail').value.trim().toLowerCase(); if (!email) return;
+      $('ceSend').disabled = true; $('ceErr').textContent = '';
+      api('/me/email/start', { body: { email: email } }).then(function () {
+        sentTo = email;
+        $('ceSent').hidden = false; $('ceSent').innerHTML = 'We sent a code to <b>' + esc(email) + '</b>. Check the spam folder if it isn’t there.';
+        $('ceCodeLabel').hidden = false; $('ceVerify').hidden = false; $('ceSend').textContent = 'Send again'; $('ceCode').value = ''; $('ceCode').focus();
+      }).catch(function (e) { $('ceErr').textContent = e.message; }).finally(function () { $('ceSend').disabled = false; });
+    };
+    $('newEmail').onkeydown = function (e) { if (e.key === 'Enter') $('ceSend').click(); };
+    $('ceCode').oninput = function () { if ($('ceCode').value.replace(/\D/g, '').length === 6) $('ceVerify').click(); };
+    $('ceCode').onkeydown = function (e) { if (e.key === 'Enter') $('ceVerify').click(); };
+    $('ceVerify').onclick = function () {
+      var code = $('ceCode').value.replace(/\D/g, '');
+      if (code.length !== 6 || $('ceVerify').disabled) return;
+      $('ceVerify').disabled = true; $('ceErr').textContent = '';
+      api('/me/email/verify', { body: { email: sentTo, code: code } }).then(function (r) {
+        me = r.user || me; $('who').textContent = me.email || '';
+        app.innerHTML = '<div class="card" style="max-width:520px;margin:6vh auto;text-align:center"><h2>Email changed</h2>' +
+          '<p>Your account now uses <b>' + esc(me.email) + '</b>. Use it next time you sign in.</p><a class="btn primary" href="#">Done</a></div>';
+      }).catch(function (e) { $('ceErr').textContent = e.message; $('ceCode').value = ''; }).finally(function () { if ($('ceVerify')) $('ceVerify').disabled = false; });
+    };
+    $('newEmail').focus();
   }
 
   // ---------- Find and claim ----------
