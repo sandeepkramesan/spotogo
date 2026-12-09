@@ -697,10 +697,8 @@
 
     h += '<div><h3>Waitlist · ' + n(a.waitlist) + '</h3>';
     if (a.waitlist) {
-      var cityOpts = '<option value="">Everyone</option>' + (a.byCity || []).filter(function (c) { return c.city; }).map(function (c) { return '<option value="' + esc(c.city) + '">' + esc(c.city) + ' · ' + n(c.n) + '</option>'; }).join('');
-      h += '<p class="muted">By city: ' + ((a.byCity || []).map(function (c) { return esc(c.city || 'didn’t say') + ' ' + n(c.n); }).join(' · ') || '—') + '</p>';
-      h += '<div class="row"><span class="muted">Let in</span><input id="accLet" type="number" min="1" max="500" value="' + Math.min(a.waitlist, 25) + '" /><select id="accCity">' + cityOpts + '</select><button class="btn primary" data-acc="admit">Let them in</button><span class="muted">oldest first; each gets an email</span></div>';
-      h += a.waiting.slice(0, 5).map(function (w) { return item('<span>' + esc(w.name || w.email) + (w.city ? ' · ' + esc(w.city) : '') + '</span><span class="muted">' + esc(w.email) + ' · waiting ' + ago(w.waitlisted_at) + '</span>'); }).join('');
+      h += '<div class="row"><span class="muted">Let in</span><input id="accLet" type="number" min="1" max="500" value="' + Math.min(a.waitlist, 25) + '" /><button class="btn primary" data-acc="admit">Let them in</button><span class="muted">oldest first; each gets an email</span></div>';
+      h += a.waiting.slice(0, 5).map(function (w) { return item('<span>' + esc(w.name || w.email) + '</span><span class="muted">' + esc(w.email) + ' · waiting ' + ago(w.waitlisted_at) + '</span>'); }).join('');
     } else {
       h += '<p class="muted">Nobody is waiting.</p>';
     }
@@ -744,8 +742,8 @@
     if (act === 'limit') return done(api('/admin/api/access', { limit: Number($('accLimit').value) }));
     if (act === 'email') return done(api('/admin/api/access', { emailLimit: Number($('accEmail').value) }));
     if (act === 'admit') {
-      var k = Number($('accLet').value), c = $('accCity') ? $('accCity').value : '';
-      return ask('Let the ' + k + ' oldest people on the waitlist' + (c ? ' in ' + c : '') + ' in? Each gets an email.', 'Let them in').then(function (ok) { if (ok !== false) done(api('/admin/api/waitlist/admit', { n: k, city: c || undefined })); });
+      var k = Number($('accLet').value);
+      return ask('Let the ' + k + ' oldest people on the waitlist in? Each gets an email.', 'Let them in').then(function (ok) { if (ok !== false) done(api('/admin/api/waitlist/admit', { n: k })); });
     }
     if (act === 'create') {
       return done(api('/admin/api/invites', {
