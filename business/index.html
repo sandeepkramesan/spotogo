@@ -57,6 +57,13 @@
   .item:first-of-type { border-top: 0; }
   .item .main { flex: 1 1 240px; min-width: 0; }
   .item .main b, .item .main span { display: block; overflow-wrap: anywhere; }
+  .media-grid { display: grid; gap: 4px; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .media-grid a { position: relative; display: block; aspect-ratio: 1; border-radius: 6px; overflow: hidden; background: var(--border); }
+  .media-grid.reels a { aspect-ratio: 9 / 16; background: var(--accent); }
+  .media-grid img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .media-grid .play { position: absolute; top: 6px; right: 6px; color: #fff; font-size: 12px; background: rgba(0,0,0,.45); border-radius: 999px; padding: 3px 7px; }
+  .media-grid .by { position: absolute; left: 0; right: 0; bottom: 0; color: #fff; font-size: 11px; font-weight: 600; padding: 5px 6px; background: rgba(0,0,0,.4); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .media-grid > p { grid-column: 1 / -1; }
   .tiles { display: grid; gap: 8px; grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .tile { background: var(--dark); color: #fff; border-radius: 12px; padding: 12px 8px; text-align: center; }
   .tile b { display: block; font-size: 24px; font-weight: 800; }
@@ -486,6 +493,9 @@
         (ins.reels.length ? '<h3>Reels that brought people</h3>' + ins.reels.map(function (x) { return '<div class="item"><div class="main"><b>' + esc(x.handle ? '@' + x.handle : (x.name || 'A reel')) + '</b><span class="muted">' + n(x.saves) + ' saves</span></div></div>'; }).join('') : '') +
         '<p class="muted">Totals only: SpotoGo never shows who saved you.</p></div>';
 
+      // Diners' photos and the reels people saved you from (user, 2026-12-09).
+      h += '<div class="card" id="mediaCard"><h2>Diners’ photos and reels</h2><p class="muted">Loading…</p></div>';
+
       // Name: rename, saves under other names, what diners say.
       h += '<div class="card" id="nameCard"><h2>Your name</h2><p class="muted">Loading…</p></div>';
 
@@ -578,6 +588,7 @@
       };
 
       loadNames(id, r);
+      loadMedia(id);
 
       // Draw the sticker and story card in a hidden copy of the kit page, then email both.
       $('mailKit').onclick = function () {
@@ -599,6 +610,33 @@
         f.src = r.pagePath + '/kit';
       };
     }).catch(fail);
+  }
+
+  // Photos people added to their spots of this restaurant, and the reels they saved it from (newest first).
+  function loadMedia(id) {
+    var rid = encodeURIComponent(id);
+    Promise.all([api('/restaurants/' + rid + '/photos'), api('/restaurants/' + rid + '/reels')]).then(function (res) {
+      var photos = res[0].photos || [], reels = res[1].reels || [];
+      var PL = { instagram: 'Instagram', youtube: 'YouTube', facebook: 'Facebook' };
+      var h = '<h2>Diners’ photos and reels</h2>' +
+        '<p class="muted">Food photos diners added to their spots of your restaurant, and the reels they saved you from.</p>' +
+        '<div class="seg" style="margin:6px 0 10px"><button id="mPhotos" class="on">Photos · ' + photos.length + '</button><button id="mReels">Reels · ' + reels.length + '</button></div>';
+      h += '<div id="mPhotoGrid" class="media-grid">' + (photos.length ? photos.map(function (p) {
+        return '<a href="' + esc(API + p.url) + '" target="_blank" rel="noopener" title="' + esc((p.dish ? p.dish + ' · ' : '') + 'by @' + (p.by || '')) + '"><img loading="lazy" alt="' + esc(p.dish || 'Food photo') + '" src="' + esc(API + p.thumb) + '" /></a>';
+      }).join('') : '<p class="muted">No photos yet.</p>') + '</div>';
+      h += '<div id="mReelGrid" class="media-grid reels" hidden>' + (reels.length ? reels.map(function (x) {
+        return '<a href="' + esc(x.url) + '" target="_blank" rel="noopener" title="' + esc(PL[x.platform] + (x.handle ? ' · @' + x.handle : '') + ' · shared by @' + x.by) + '">' +
+          (x.cover ? '<img loading="lazy" referrerpolicy="no-referrer" alt="Reel cover" src="' + esc(x.cover) + '" onerror="this.remove()" />' : '') +
+          '<span class="play">▶</span><span class="by">' + esc(x.handle ? '@' + x.handle : PL[x.platform]) + '</span></a>';
+      }).join('') : '<p class="muted">No reels yet.</p>') + '</div>';
+      $('mediaCard').innerHTML = h;
+      var show = function (reelsOn) {
+        $('mPhotoGrid').hidden = reelsOn; $('mReelGrid').hidden = !reelsOn;
+        $('mPhotos').className = reelsOn ? '' : 'on'; $('mReels').className = reelsOn ? 'on' : '';
+      };
+      $('mPhotos').onclick = function () { show(false); };
+      $('mReels').onclick = function () { show(true); };
+    }).catch(function (e) { if ($('mediaCard')) $('mediaCard').innerHTML = '<h2>Diners’ photos and reels</h2><p class="err">' + esc(e.message) + '</p>'; });
   }
 
   function loadNames(id, r) {
